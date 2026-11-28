@@ -65,3 +65,7 @@ Official hosting/storage requirements: https://embarko.ai/docs/deploy and https:
 `npm test` exercises authentication, CSRF, room isolation and voting, friends, gifts, persistence across restart, password recovery, capsule secrecy/unlock, authored quest termination, and Google token/state verification with signed fixtures. Live browser checks also cover two independent accounts and rooms, reload persistence, logout/login, and mobile login layouts.
 
 Current adaptation uses authored story paths and preference matching. Free-form AI generation, photo uploads, and automated database backups are not enabled. Email verification, reset email and Google sign-in are implemented but need their real credentials and live provider checks. Permanent parties do not have a 30-day expiry; earlier temporary rooms do. Quests allow skipping, do not require public posting or photos of people, and avoid trespassing, embarrassing dares or filming strangers.
+
+## Free challenge launch
+
+The launch uses Google for new accounts when no email sender is configured in production. The signup screen omits the unavailable email form; existing password users can still sign in. Password reset links are hidden until mail is configured. Google credentials and a live callback check remain required; this change does not connect a real Google account. No paid email service or purchased domain is required for this route.
