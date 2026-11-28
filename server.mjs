@@ -1,0 +1,24 @@
+import {join} from 'node:path';
+import {isIP} from 'node:net';
+import {createBackend} from './backend.mjs';
+import {createResetMailer} from './mail.mjs';
+import {createHttpServer} from './http-app.mjs';
+process.umask(0o077);
+if(process.execArgv.some(a=>/^--(?:inspect|debug)/.test(a))||/(?:^|\s)--(?:inspect|debug)(?:[=\s-]|$)/.test(process.env.NODE_OPTIONS||''))throw Error('Debug inspector flags are not permitted for the app server.');
+const port=Number(process.env.PORT||4173);
+if(!Number.isInteger(port)||port<1||port>65535)throw Error('PORT must be a valid port number.');
+const origin=process.env.APP_ORIGIN||`http://localhost:${port}`;
+const parsedOrigin=new URL(origin);
+if(origin!==parsedOrigin.origin||!['http:','https:'].includes(parsedOrigin.protocol))throw Error('APP_ORIGIN must be an HTTP(S) origin without a path.');
+const production=process.env.NODE_ENV==='production'||parsedOrigin.protocol==='https:';
+if(production&&(!process.env.APP_ORIGIN||parsedOrigin.protocol!=='https:'))throw Error('Set APP_ORIGIN to the exact HTTPS app origin before production startup.');
+const trustedProxies=(process.env.TRUSTED_PROXY_IPS||'').split(',').map(s=>s.trim()).filter(Boolean);
+if(trustedProxies.some(ip=>!isIP(ip)))throw Error('TRUSTED_PROXY_IPS must contain exact, verified proxy IP addresses.');
+const backend=createBackend({databasePath:join(process.env.DATA_DIR||'./data','bunk-hours.db'),origin,google:{clientId:process.env.GOOGLE_CLIENT_ID,clientSecret:process.env.GOOGLE_CLIENT_SECRET},mailer:createResetMailer({apiKey:process.env.RESEND_API_KEY,from:process.env.MAIL_FROM}),dataKey:process.env.DATA_ENCRYPTION_KEY,trustedProxies,requireVerifiedEmail:production});
+const mailTimer=setInterval(()=>backend.deliverResetEmails().catch(()=>console.error('Account email queue could not be processed.')),5000);mailTimer.unref();
+const server=createHttpServer({backend,origin});
+server.on('error',()=>{console.error('The app could not bind its configured port. Check the port configuration.');clearInterval(mailTimer);backend.close();process.exitCode=1;});
+server.listen(port,'0.0.0.0',()=>console.log(`Bunk Hours running on port ${port}`));
+let closing=false;
+function close(){if(closing)return;closing=true;clearInterval(mailTimer);server.close(()=>{backend.close();process.exit(0);});}
+process.on('SIGINT',close);process.on('SIGTERM',close);

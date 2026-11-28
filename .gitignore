@@ -1,0 +1,14 @@
+preview-server*.log
+data/
+node_modules/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+.playwright-mcp/
+*.data-key
+release/
+*.bak
+*.log

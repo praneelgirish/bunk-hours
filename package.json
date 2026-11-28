@@ -1,0 +1,1 @@
+{"name":"bunk-hours","version":"0.1.0","private":true,"type":"module","engines":{"node":">=24 <25 || >=26 <27"},"scripts":{"start":"node --env-file-if-exists=.env server.mjs","test":"node --test backend.test.mjs security.test.mjs","audit:local":"node secret-scan.mjs","package:release":"node prepare-release.mjs"}}
