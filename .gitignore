@@ -14,3 +14,15 @@ release/
 *.log
 bunk-hours-embarko.zip
 bunk-hours-embarko.tar.gz
+embarko-deploy-response.json
+embarko-status.json
+video/assets/
+video/film/.hyperframes/
+video/film/assets/
+video/film/*.mp4
+video/film/node_modules/
+video/ytb-edit-kit/
+video/*.zip
+.hyperframes/
+video/film/check-output.json
+video/film/snapshot-output.json

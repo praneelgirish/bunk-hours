@@ -69,3 +69,11 @@ Current adaptation uses authored story paths and preference matching. Free-form 
 ## Free challenge launch
 
 The launch uses Google for new accounts when no email sender is configured in production. The signup screen omits the unavailable email form; existing password users can still sign in. Password reset links are hidden until mail is configured. Google credentials and a live callback check remain required; this change does not connect a real Google account. No paid email service or purchased domain is required for this route.
+
+## Competition pilot deployment
+
+Pilot URL: https://bunk-hours-praneel.embarko.app
+
+First deployment: 28 November 2026. The live no-account sample was played to its ending on mobile. Private source/environment/database paths returned 404. Google signup is prepared but not yet connected; registration is intentionally unavailable until configured. The initial temporary app expires 29 November 2026 at 16:09 IST unless claimed into the user workspace. The deployment claim response is kept outside Git.
+
+Embarko supplies APP_NAME, from which the server derives its exact HTTPS origin when APP_ORIGIN is absent. An explicit APP_ORIGIN overrides this. It never derives the trusted origin from a request header. Embarko app identity is pinned in embarko.json for later updates.

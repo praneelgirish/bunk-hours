@@ -1,0 +1,20 @@
+Your group chat deserves a plot.
+A hundred plans. And somehow, the plan is always: we'll see.
+
+I'm [YOUR FIRST NAME], and I built Bunk Hours: a little world for the moments between classes.
+
+Your people become a permanent party. The app gets a feel for what you enjoy, then recommends your next chapter.
+
+One minute, you're rescuing a college fest. The next, your canteen snack expert becomes the main character.
+
+Everyone plays their own part, in their own time. Your choices move the story forward.
+
+And the small moments? Keep them as private notes, friendship gifts, or a time capsule for your future self.
+
+I built it with AI and deployed it on Embarko. I asked my assistant to follow the Embarko guide, upload the project, and put it live.
+
+The result is a real app you can open on your phone. You can even try a sample story without an account.
+
+Bunk Hours. Turn "we should" into "remember when."
+
+Deploy with Embarko.

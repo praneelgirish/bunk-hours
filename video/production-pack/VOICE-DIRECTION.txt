@@ -1,0 +1,7 @@
+Paste the narration from VOICEOVER.txt separately from these directions. Replace [YOUR FIRST NAME] before generating.
+
+One narrator. Warm, clear Indian English; conversational and lightly mischievous. A student sharing something they made, not a booming trailer announcer. Natural breathing and varied emphasis. Approximately 150–160 words per minute. Brief pause after the opening sentence; amused emphasis on “we’ll see” and “canteen snack expert”; warmer delivery for “remember when.” Read Bunk Hours as two words. Read Embarko as em-BAR-koh. Do not add dialogue, a greeting, background music or sound effects. Do not read these instructions or the filename aloud.
+
+Export WAV at 48 kHz if offered; otherwise use the highest-quality WAV/MP3 available. Send the original download without messaging-app compression. Use only a TTS service your account is eligible to use. This file does not require a particular paid or age-restricted service.
+
+Estimated duration: roughly 70–80 seconds; the final edit follows the actual voice recording, not this estimate.
