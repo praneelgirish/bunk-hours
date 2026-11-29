@@ -1,7 +1,7 @@
 import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {setSecurityHeaders} from './security.mjs';
-const publicFiles={'/':['index.html','text/html; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/account.css':['account.css','text/css; charset=utf-8'],'/journey.css':['journey.css','text/css; charset=utf-8'],'/client.js':['client.js','text/javascript; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/campus-dreamscape.jpg':['campus-dreamscape.jpg','image/jpeg']};
+const publicFiles={'/':['index.html','text/html; charset=utf-8'],'/style.css':['style.css','text/css; charset=utf-8'],'/account.css':['account.css','text/css; charset=utf-8'],'/journey.css':['journey.css','text/css; charset=utf-8'],'/theme.css':['theme.css','text/css; charset=utf-8'],'/client.js':['client.js','text/javascript; charset=utf-8'],'/logo.svg':['logo.svg','image/svg+xml'],'/campus-dreamscape.jpg':['campus-dreamscape.jpg','image/jpeg']};
 export function createHttpHandler({backend,origin}){return async(req,res)=>{
  setSecurityHeaders(res,origin);
  try{

@@ -26,3 +26,6 @@ video/*.zip
 .hyperframes/
 video/film/check-output.json
 video/film/snapshot-output.json
+
+launch-check*.log
+dark-*-check.png

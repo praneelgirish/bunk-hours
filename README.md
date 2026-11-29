@@ -77,3 +77,13 @@ Pilot URL: https://bunk-hours-praneel.embarko.app
 First deployment: 28 November 2026. The live no-account sample was played to its ending on mobile. Private source/environment/database paths returned 404. Google signup is prepared but not yet connected; registration is intentionally unavailable until configured. The initial temporary app expires 29 November 2026 at 16:09 IST unless claimed into the user workspace. The deployment claim response is kept outside Git.
 
 Embarko supplies APP_NAME, from which the server derives its exact HTTPS origin when APP_ORIGIN is absent. An explicit APP_ORIGIN overrides this. It never derives the trusted origin from a request header. Embarko app identity is pinned in embarko.json for later updates.
+
+## 29 November: story access and automatic dark mode
+
+The app now follows the device light/dark preference, including inputs, account pages, quests, parties and scrapbook. Theme colours are declared for browser chrome. No account preference or manual switch is needed.
+
+Explore lists all 15 quests for adult college accounts. School/younger accounts receive the six school quests plus the personal time capsule; the server enforces this for direct starts and room joins. Recommended personal/party chapters still advance normally. Opening an Explore story creates a personal side story without changing the current party chapter. Featured quest cards now open the chosen quest instead of all redirecting to the timeline. After Google sign-in, returning users resume a pending selected story.
+
+Verification: 18 automated tests pass. In an isolated 390px browser, dark and light colours switched correctly with no horizontal overflow, all 15 adult cards appeared, and a selected fest story completed and saved its result.
+
+Deployment status at this update: the owning Embarko workspace was reached and Public access was enabled with the user's explicit approval. Hosted Google credentials were absent. The user selected streamig396@gmail.com as a different support contact; Google setup is paused before exposing the personal account address. Browser control stopped responding during the deployed-source download, so this tested update has not yet been uploaded and live Google sign-in has not been verified. Do not describe the full live app as ready until those steps pass.

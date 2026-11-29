@@ -1,3 +1,10 @@
+## 29 November 2026 — pending live update
+
+- Implemented automatic device dark mode and the Explore library; fixed selected-card routing and pending Google-return navigation.
+- 18 automated tests pass; mobile dark/light and selected-story completion passed in an isolated local browser.
+- Full library: 15 quests for adult college accounts; six school quests and the time capsule for school/younger accounts. Checks are enforced on the server.
+- Embarko Public access was enabled with explicit user approval. Google setup and the actual updated-source upload are still pending; browser control became unresponsive.
+
 # Build status
 
 ## Security hardening update
