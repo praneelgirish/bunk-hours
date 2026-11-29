@@ -93,3 +93,5 @@ Deployment status at this update: the owning Embarko workspace was reached and P
 Create an account with a public username, private age band (13+), and password of 12–128 characters. Sign in on another device using the same username and password to restore saved stories, parties and scrapbook. No Google setup or email provider is needed. Password reset is unavailable for accounts without email; use a password manager. Existing email/password accounts can still sign in using their email.
 
 Verification: 19 automated tests pass, including HTTPS username signup without mail, logout, fresh-session login, restored story and party access, wrong-password rejection and private access checks. This update must be uploaded before it changes the live app.
+
+Live update: uploaded to the existing public Embarko app on 29 November 2026. Verified the username registration flag and refreshed signup/login screens. No live customer account was created during this deployment check.

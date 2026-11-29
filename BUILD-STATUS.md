@@ -1,6 +1,6 @@
 ## Current change: username accounts
 
-Username/password signup and cross-device login are implemented without requiring Google or mail. Age bands remain private and server-enforced. Google is removed from account screens. All 19 tests pass. Live upload pending.
+Username/password signup and cross-device login are implemented without requiring Google or mail. Age bands remain private and server-enforced. Google is removed from account screens. All 19 tests pass. Uploaded to Embarko on 29 November 2026. Public API advertises username registration; live signup and login screens verified. Client URL is versioned to bypass the previous cached screen.
 
 ## 29 November 2026 — pending live update
 
