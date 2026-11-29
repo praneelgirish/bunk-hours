@@ -34,3 +34,31 @@ test('Free launch advertises Google registration without enabling unconfigured e
 
 
 test('Explore exposes the full appropriate library and direct quest starts enforce school context',async()=>{const app=createBackend();try{const adult=client(app),teen=client(app);await adult('/api/signup','POST',account('Alice'));await teen('/api/signup','POST',{...account('Bob'),ageBand:'16-17'});const adultCatalog=(await adult('/api/quests')).data.quests,teenCatalog=(await teen('/api/quests')).data.quests;assert.equal(adultCatalog.length,15);assert.equal(teenCatalog.length,7);assert.ok(teenCatalog.every(q=>q.audience==='school'||q.id==='capsule'));for(const q of adultCatalog.filter(q=>q.id!=='capsule'))assert.equal((await adult('/api/runs','POST',{category:q.category,mode:'solo',questId:q.id,minutes:q.minutes})).status,201);assert.equal((await teen('/api/runs','POST',{category:'story',mode:'solo',questId:'fest',minutes:15})).status,403);assert.equal((await teen('/api/runs','POST',{category:'story',mode:'solo',questId:'groupchat',minutes:15})).status,201);const room=(await adult('/api/runs','POST',{category:'story',mode:'room',questId:'fest',minutes:15})).data.run;assert.equal((await teen('/api/rooms/join','POST',{code:room.code})).status,403);assert.equal(app.db.prepare('SELECT count(*) AS n FROM members WHERE run_id=?').get(room.id).n,1);}finally{app.close();}});
+
+test('Username accounts work in production without mail, restore stories on another device, and keep passwords required',async()=>{
+ const app=createBackend({origin:'https://bunk.example',requireVerifiedEmail:true});
+ try{
+  const first=client(app),second=client(app),stranger=client(app),headers={origin:'https://bunk.example'};
+  const credentials={username:'campus_wanderer',ageBand:'16-17',password:'A memorable password 123!'};
+  const signup=await first('/api/signup','POST',credentials,headers);
+  assert.equal(signup.status,201);assert.equal(signup.data.user.email,null);assert.equal(signup.data.user.verificationRequired,false);
+  assert.ok(signup.headers['set-cookie'].includes('; Secure'));assert.ok(signup.headers['set-cookie'].includes('HttpOnly'));
+  assert.match(app.db.prepare('SELECT password FROM users WHERE id=?').get(signup.data.user.id).password,/^scrypt\$v1\$/);
+  assert.equal((await stranger('/api/signup','POST',credentials,headers)).status,409);
+  assert.equal((await stranger('/api/signup','POST',{...credentials,username:'too_young',ageBand:'under13'},headers)).status,400);
+  const onboarding=await first('/api/onboarding','POST',{...intro,ageBand:'16-17',stage:'school'},headers);assert.equal(onboarding.status,200);
+  assert.equal((await first('/api/parties','POST',{name:'Our little crew'},headers)).status,201);
+  let story=(await first('/api/runs','POST',{category:'memory',mode:'solo',questId:'capsule',minutes:5,unlockAt:new Date(Date.now()+86400000).toISOString()},headers));
+  assert.equal(story.status,201);
+  const runId=story.data.run.id;
+  assert.equal((await first('/api/logout','POST',{},headers)).status,200);
+  assert.equal((await first('/api/entries','GET',undefined,headers)).status,401);
+  assert.equal((await second('/api/login','POST',{username:credentials.username},headers)).status,400);
+  assert.equal((await second('/api/login','POST',{username:credentials.username,password:'Wrong password 123!'},headers)).status,401);
+  const restored=await second('/api/login','POST',{identifier:'CAMPUS_WANDERER',password:credentials.password},headers);
+  assert.equal(restored.status,200);assert.equal(restored.data.user.id,signup.data.user.id);assert.equal(restored.data.user.onboarded,true);
+  assert.equal((await second('/api/runs/'+runId,'GET',undefined,headers)).status,200);
+  assert.equal((await second('/api/parties','GET',undefined,headers)).data.parties.length,1);
+  assert.equal((await stranger('/api/runs/'+runId,'GET',undefined,headers)).status,401);
+ }finally{app.close();}
+});

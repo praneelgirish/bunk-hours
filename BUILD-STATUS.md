@@ -1,3 +1,7 @@
+## Current change: username accounts
+
+Username/password signup and cross-device login are implemented without requiring Google or mail. Age bands remain private and server-enforced. Google is removed from account screens. All 19 tests pass. Live upload pending.
+
 ## 29 November 2026 — pending live update
 
 - Implemented automatic device dark mode and the Explore library; fixed selected-card routing and pending Google-return navigation.

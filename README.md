@@ -14,8 +14,8 @@ Run `npm test` for security/functional regression checks, `npm run audit:local` 
 
 - Paper-plane logo and responsive account, introduction, chapter timeline, permanent party, and scrapbook screens.
 - Public unique usernames, private optional personal names, self-reported age bands (13–15, 16–17, 18+), and school/college context. No date of birth is collected. Ages below 13 are not supported in this version.
-- Email/password accounts, public friend codes, HttpOnly sessions, CSRF checks, rate limits, salted scrypt password hashes, sign-out, and email password-reset links. Recovery keys have been removed. Google passwords are never collected.
-- Google OAuth authorization-code flow with PKCE, browser-bound state, nonce, and RSA-signed ID-token checks (issuer, audience, expiry). It is disabled in the UI until configured.
+- Username/password accounts (no email required), legacy email/password accounts, public friend codes, HttpOnly sessions, CSRF checks, rate limits, salted scrypt password hashes, sign-out, and email password-reset links. Recovery keys have been removed. Google passwords are never collected.
+- Google OAuth authorization-code flow with PKCE, browser-bound state, nonce, and RSA-signed ID-token checks (issuer, audience, expiry). The Google button has been removed from the account screens; the legacy server integration remains optional.
 - Fifteen authored quests in three categories, including school-friendly photo bingo, mini-movie prompts, fictional group-chat mysteries, playlist memories, and friendship notes.
 - Three introduction questions establish changeable play preferences. Optional learning uses completed quests and authored choices, never private memory text.
 - Personal and party chapter timelines recommend a next step automatically, with no category/time selection form. A six-chapter arc alternates exploration, fictional stories, and memories; preferences, history and the youngest member's context guide the next quest. Current adaptation is authored and rule-based.
@@ -44,7 +44,7 @@ The user requested preparing the email connection without setting up a provider 
 
 Reset links are random, expire in 15 minutes and work once. Only token hashes are stored in the reset table. Queued email payloads are encrypted using a key derived from the private email-provider key, retried up to three times, and removed after acceptance or expiry. Delivery failures are logged without emails or tokens. Request responses do not reveal whether an email has an account. Resetting a password revokes existing sessions and requires a fresh sign-in. A pending reset link is not invalidated just because another request arrives.
 
-HTTPS/production mode also enables email verification for social features. New signup uses a generic accepted response, with no immediate login; verify the 24-hour link and sign in. Registration needs a configured sender, or users can use a configured Google identity. Local HTTP development keeps immediate signup for the unconfigured preview. Verification and password-reset links are purpose-bound and cannot be interchanged.
+New username/password accounts work in HTTPS production without Google or an email service. Passwords remain required on every device. Email verification still applies to legacy email registrations. New signup uses a generic accepted response, with no immediate login; verify the 24-hour link and sign in. Registration needs a configured sender, or users can use a configured Google identity. Local HTTP development keeps immediate signup for the unconfigured preview. Verification and password-reset links are purpose-bound and cannot be interchanged.
 
 Provider instructions: https://resend.com/docs/api-reference/emails/send-email
 
@@ -87,3 +87,9 @@ Explore lists all 15 quests for adult college accounts. School/younger accounts 
 Verification: 18 automated tests pass. In an isolated 390px browser, dark and light colours switched correctly with no horizontal overflow, all 15 adult cards appeared, and a selected fest story completed and saved its result.
 
 Deployment status at this update: the owning Embarko workspace was reached and Public access was enabled with the user's explicit approval. Hosted Google credentials were absent. The user selected streamig396@gmail.com as a different support contact; Google setup is paused before exposing the personal account address. Browser control stopped responding during the deployed-source download, so this tested update has not yet been uploaded and live Google sign-in has not been verified. Do not describe the full live app as ready until those steps pass.
+
+## Current account flow
+
+Create an account with a public username, private age band (13+), and password of 12–128 characters. Sign in on another device using the same username and password to restore saved stories, parties and scrapbook. No Google setup or email provider is needed. Password reset is unavailable for accounts without email; use a password manager. Existing email/password accounts can still sign in using their email.
+
+Verification: 19 automated tests pass, including HTTPS username signup without mail, logout, fresh-session login, restored story and party access, wrong-password rejection and private access checks. This update must be uploaded before it changes the live app.
