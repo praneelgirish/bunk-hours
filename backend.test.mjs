@@ -62,3 +62,37 @@ test('Google OIDC checks signed token, audience, nonce and one-time state',async
  start=await c('/auth/google');cookie=start.headers['set-cookie'].split(';')[0];state=new URL(start.headers.location).searchParams.get('state');nonce=app.db.prepare('SELECT nonce FROM oauth').get().nonce;aud='wrong-app';result=await c('/auth/google/callback?state='+state+'&code=test','GET',undefined,{cookie});assert.ok(result.headers.location.startsWith('/#login?error='));
  }finally{app.close();}
 });
+
+test('Group memory reveal creates one deduplicated memory when all party members finish',async()=>{
+ const app=createBackend();try{
+  const a=client(app),b=client(app),outsider=client(app);
+  await a('/api/signup','POST',{...account('Alice'),username:'chai_alice',ageBand:'18+'});
+  await b('/api/signup','POST',{...account('Bob'),username:'chai_bob',ageBand:'18+'});
+  await outsider('/api/signup','POST',{...account('Eve'),username:'eve_outsider',ageBand:'18+'});
+  const intro={answers:{break:'crew',role:'spark',souvenir:'laugh'},ageBand:'18+',stage:'college',learn:true};
+  await a('/api/onboarding','POST',intro);await b('/api/onboarding','POST',intro);
+  const party=(await a('/api/parties','POST',{name:'Courtyard Crew'})).data.party;
+  await b('/api/parties/join','POST',{code:party.code});
+  let shared=(await a('/api/parties/'+party.id)).data;
+  assert.equal(shared.memories.length,0);
+  let ra=(await a('/api/chapters/'+shared.chapter.id+'/start','POST',{})).data.run;
+  while(ra.status!=='finished'){ra=(await a('/api/runs/'+ra.id+'/answer','POST',{version:ra.version,answer:ra.step.options?.[0]||'Note'})).data.run;}
+  shared=(await a('/api/parties/'+party.id)).data;
+  assert.equal(shared.memories.length,0,'single member completion must not trigger reveal');
+  let rb=(await b('/api/chapters/'+shared.chapter.id+'/start','POST',{})).data.run;
+  while(rb.status!=='finished'){rb=(await b('/api/runs/'+rb.id+'/answer','POST',{version:rb.version,answer:rb.step.options?.at(-1)||'Note'})).data.run;}
+  shared=(await a('/api/parties/'+party.id)).data;
+  assert.equal(shared.chapter.number,2);
+  assert.equal(shared.memories.length,1);
+  const mem=shared.memories[0];
+  assert.equal(mem.partyName,'Courtyard Crew');
+  assert.equal(mem.contributions.length,2);
+  assert.deepEqual(mem.members,['chai_alice','chai_bob']);
+  assert.equal((await a('/api/entries')).data.partyMemories.length,1);
+  assert.equal((await b('/api/party-memories')).data.memories.length,1);
+  assert.equal((await a(`/api/parties/${party.id}/memories/${mem.id}`)).status,200);
+  assert.equal((await outsider(`/api/parties/${party.id}/memories/${mem.id}`)).status,404);
+  shared=(await a('/api/parties/'+party.id)).data;
+  assert.equal(shared.memories.length,1,'revisiting party must not duplicate memory');
+ }finally{app.close();}
+});

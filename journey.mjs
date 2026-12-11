@@ -1,5 +1,5 @@
 import {randomUUID,randomBytes} from 'node:crypto';
-import {findQuest,quests,stepFor} from './quests.mjs';
+import {findQuest,quests,stepFor,ending} from './quests.mjs';
 
 export const ageBands=['13-15','16-17','18+'];
 export const prompts=[
@@ -25,7 +25,8 @@ export function createJourneys({db,now,fail,text,makeRun,viewRun,readState,requi
  CREATE TABLE IF NOT EXISTS chapters(id TEXT PRIMARY KEY,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,party_id TEXT REFERENCES parties(id) ON DELETE CASCADE,number INTEGER,quest_id TEXT,title TEXT,intro TEXT,status TEXT DEFAULT 'open',created INTEGER);
  CREATE UNIQUE INDEX IF NOT EXISTS personal_chapter ON chapters(user_id,number) WHERE party_id IS NULL;
  CREATE UNIQUE INDEX IF NOT EXISTS party_chapter ON chapters(party_id,number) WHERE user_id IS NULL;
- CREATE TABLE IF NOT EXISTS chapter_runs(chapter_id TEXT REFERENCES chapters(id) ON DELETE CASCADE,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,run_id TEXT UNIQUE REFERENCES runs(id) ON DELETE SET NULL,complete INTEGER DEFAULT 0,passed INTEGER DEFAULT 0,PRIMARY KEY(chapter_id,user_id));`);
+ CREATE TABLE IF NOT EXISTS chapter_runs(chapter_id TEXT REFERENCES chapters(id) ON DELETE CASCADE,user_id TEXT REFERENCES users(id) ON DELETE CASCADE,run_id TEXT UNIQUE REFERENCES runs(id) ON DELETE SET NULL,complete INTEGER DEFAULT 0,passed INTEGER DEFAULT 0,PRIMARY KEY(chapter_id,user_id));
+ CREATE TABLE IF NOT EXISTS party_memories(id TEXT PRIMARY KEY,chapter_id TEXT UNIQUE REFERENCES chapters(id) ON DELETE CASCADE,party_id TEXT REFERENCES parties(id) ON DELETE CASCADE,number INTEGER,quest_id TEXT,title TEXT,summary TEXT,outcome_title TEXT,outcome_body TEXT,contributions TEXT,members TEXT,created INTEGER);`);
  const profile=id=>get('SELECT * FROM play_profiles WHERE user_id=?',id);
  const people=party=>all('SELECT u.id,u.username,u.code,u.age_band FROM party_members m JOIN users u ON u.id=m.user_id WHERE m.party_id=? AND m.active=1 ORDER BY m.joined',party);
  const display=u=>({id:u.id,username:u.username,name:u.username,friendCode:u.code});
@@ -33,7 +34,53 @@ export function createJourneys({db,now,fail,text,makeRun,viewRun,readState,requi
  function weights(ids,partyId=null){const scores={};for(const id of ids){const u=get('SELECT preferences FROM users WHERE id=?',id);for(const tag of JSON.parse(u?.preferences||'[]'))scores[tag]=(scores[tag]||0)+3;const p=profile(id);if(p?.learn){const completed=partyId?all("SELECT r.id,r.quest_id,r.state FROM runs r JOIN chapter_runs cr ON cr.run_id=r.id JOIN chapters c ON c.id=cr.chapter_id WHERE cr.user_id=? AND c.party_id=? AND r.status='finished' ORDER BY r.rowid DESC LIMIT 18",id,partyId):all("SELECT r.id,r.quest_id,r.state FROM runs r JOIN members m ON r.id=m.run_id WHERE m.user_id=? AND r.status='finished' ORDER BY r.rowid DESC LIMIT 18",id);for(const r of completed){const q=findQuest(r.quest_id);if(!q)continue;scores[q.interest]=(scores[q.interest]||0)+1;if(q.category==='memory')continue;for(const h of readState(r).history||[]){for(const [tag,pattern] of [['humour',/funny|chaos|pigeon|dramatic|superhero|meme/i],['kindness',/include|thank|kind|seat|invite/i],['mystery',/clue|detail|mystery|find|secret/i],['photography',/photo|frame|colour|cover/i]])if(pattern.test(h.answer))scores[tag]=(scores[tag]||0)+.25;}}}}return scores;}
  function playStyle(scores){const top=Object.entries(scores).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([key])=>key);return top.length?top.join(' + '):'A little curiosity, a little possibility';}
  function scopeChapters(userId,partyId){return partyId?all('SELECT * FROM chapters WHERE party_id=? ORDER BY number',partyId):all('SELECT * FROM chapters WHERE user_id=? AND party_id IS NULL ORDER BY number',userId);}
- function syncChapter(chapter){const ids=chapter.party_id?people(chapter.party_id).map(p=>p.id):[chapter.user_id];if(ids.length&&ids.every(id=>get('SELECT complete FROM chapter_runs WHERE chapter_id=? AND user_id=?',chapter.id,id)?.complete))run("UPDATE chapters SET status='complete' WHERE id=?",chapter.id);}
+ function createPartyMemory(chapter){
+  if(!chapter.party_id||get('SELECT 1 FROM party_memories WHERE chapter_id=?',chapter.id))return;
+  const party=get('SELECT * FROM parties WHERE id=?',chapter.party_id),q=findQuest(chapter.quest_id);
+  if(!party||!q)return;
+  const rows=all('SELECT cr.*,u.username FROM chapter_runs cr JOIN users u ON u.id=cr.user_id WHERE cr.chapter_id=? ORDER BY cr.rowid',chapter.id);
+  const contributions=[];
+  for(const r of rows){
+   if(r.passed){contributions.push({username:r.username,passed:true,choices:[],outcomeTitle:'Passed this chapter',outcomeBody:''});continue;}
+   if(!r.run_id)continue;
+   const runRow=get('SELECT * FROM runs WHERE id=?',r.run_id);if(!runRow)continue;
+   const state=readState(runRow),res=state.result||ending(q,{history:state.history||[]});
+   if(q.category==='memory'){contributions.push({username:r.username,passed:false,choices:['Contributed a private keepsake'],outcomeTitle:res[0]||q.title,outcomeBody:''});}
+   else{contributions.push({username:r.username,passed:false,choices:(state.history||[]).map(h=>h.answer),outcomeTitle:res[0]||q.title,outcomeBody:res[1]||''});}
+  }
+  const active=contributions.filter(c=>!c.passed&&c.choices.length),members=contributions.map(c=>c.username);
+  let title,summary,outcomeTitle,outcomeBody;
+  if(!active.length){
+   title=`${chapter.title} — A Quiet Intermission`;
+   outcomeTitle='Taking a breather together';
+   outcomeBody=`Everyone in ${party.name} passed on “${q.title}” and kept the party moving to the next chapter.`;
+   summary=`${party.name} paused briefly on Chapter ${chapter.number} before continuing together.`;
+  }else if(q.category==='memory'){
+   title=`${q.title.replace(/\.$/,'')} · ${party.name}`;
+   outcomeTitle=`${active.length} keepsake${active.length===1?'':'s'} preserved`;
+   outcomeBody=`${active.map(c=>'@'+c.username).join(', ')} each sealed a personal moment for “${q.title}”. Individual notes stay private in each member’s own scrapbook.`;
+   summary=`${active.length} member${active.length===1?'':'s'} contributed private keepsakes to Chapter ${chapter.number}.`;
+  }else{
+   const counts={};for(const c of active)counts[c.outcomeTitle]=(counts[c.outcomeTitle]||0)+1;
+   const topOutcome=Object.entries(counts).sort((a,b)=>b[1]-a[1])[0][0];
+   const featured=active.find(c=>c.outcomeTitle===topOutcome)||active.at(-1);
+   title=`${featured.outcomeTitle.replace(/\.$/,'')} — ${q.title}`;
+   outcomeTitle=featured.outcomeTitle;
+   outcomeBody=featured.outcomeBody;
+   summary=`In Chapter ${chapter.number} (“${q.title}”), ${active.map(c=>`@${c.username} chose “${c.choices.at(-1)}”`).join('; ')}.`;
+  }
+  run('INSERT OR IGNORE INTO party_memories(id,chapter_id,party_id,number,quest_id,title,summary,outcome_title,outcome_body,contributions,members,created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+   randomUUID(),chapter.id,chapter.party_id,chapter.number,q.id,title,summary,outcomeTitle,outcomeBody,JSON.stringify(contributions),JSON.stringify(members),now());
+ }
+ function memoryView(m){
+  const p=get('SELECT name FROM parties WHERE id=?',m.party_id),c=get('SELECT title FROM chapters WHERE id=?',m.chapter_id),q=findQuest(m.quest_id);
+  return {id:m.id,chapterId:m.chapter_id,partyId:m.party_id,partyName:p?.name||'Party',number:m.number,questId:m.quest_id,questTitle:q?.title||m.quest_id,category:q?.category||'story',chapterTitle:c?.title||`Chapter ${m.number}`,title:m.title,summary:m.summary,outcomeTitle:m.outcome_title,outcomeBody:m.outcome_body,contributions:JSON.parse(m.contributions||'[]'),members:JSON.parse(m.members||'[]'),created:m.created};
+ }
+ function memoriesForUser(userId){
+  const rows=all('SELECT pm.* FROM party_memories pm JOIN party_members m ON m.party_id=pm.party_id JOIN parties p ON p.id=pm.party_id WHERE m.user_id=? AND m.active=1 AND p.archived=0 ORDER BY pm.created DESC',userId);
+  return rows.map(memoryView);
+ }
+ function syncChapter(chapter){const ids=chapter.party_id?people(chapter.party_id).map(p=>p.id):[chapter.user_id];if(ids.length&&ids.every(id=>get('SELECT complete FROM chapter_runs WHERE chapter_id=? AND user_id=?',chapter.id,id)?.complete)){run("UPDATE chapters SET status='complete' WHERE id=?",chapter.id);if(chapter.party_id)createPartyMemory(chapter);}}
  function ensure(user,partyId=null){let chapters=scopeChapters(user.id,partyId);if(chapters.at(-1)?.status==='open'){syncChapter(chapters.at(-1));chapters=scopeChapters(user.id,partyId);}if(!chapters.length||chapters.at(-1).status==='complete'){
   const number=chapters.length+1,index=(number-1)%6,partyPeople=partyId?people(partyId):[user],scores=weights(partyPeople.map(p=>p.id),partyId),younger=partyPeople.some(p=>p.age_band!=='18+'),profiles=partyPeople.map(p=>profile(p.id));const school=younger||profiles.some(p=>p?.stage==='school');
   let candidates=quests.filter(q=>q.category===categories[index]&&(!partyId||q.id!=='capsule')&&(school?q.audience==='school':q.audience!=='school'));
@@ -42,7 +89,7 @@ export function createJourneys({db,now,fail,text,makeRun,viewRun,readState,requi
   run('INSERT INTO chapters(id,user_id,party_id,number,quest_id,title,intro,created) VALUES(?,?,?,?,?,?,?,?)',id,partyId?null:user.id,partyId,number,q.id,stageInfo[index][0],intro,now());chapters=scopeChapters(user.id,partyId);
  }return chapters;}
  function chapterView(c,user,partyId){const q=findQuest(c.quest_id),mine=get('SELECT * FROM chapter_runs WHERE chapter_id=? AND user_id=?',c.id,user.id),participants=partyId?people(partyId):[user],done=participants.filter(p=>get('SELECT complete FROM chapter_runs WHERE chapter_id=? AND user_id=?',c.id,p.id)?.complete).length;return {id:c.id,number:c.number,title:c.title,intro:c.intro,status:c.status,questId:q.id,questTitle:q.title,category:q.category,description:q.description,complete:Boolean(mine?.complete),passed:Boolean(mine?.passed),runId:mine?.run_id||null,done,total:participants.length,unlockNote:q.id==='capsule'?'Your letter will be sealed for seven days. You can pass this chapter instead.':null};}
- function timeline(user,partyId=null){if(!profile(user.id))return {onboardingRequired:true,prompts};const p=partyId?partyFor(partyId,user):null,chapters=ensure(user,partyId),members=p?people(p.id):[user],scores=weights(members.map(m=>m.id),partyId);return {onboardingRequired:false,learning:Boolean(profile(user.id)?.learn),party:p?{id:p.id,name:p.name,code:p.code,owner:p.owner,members:members.map(display)}:null,style:playStyle(scores),chapter:chapterView(chapters.at(-1),user,partyId),chapters:chapters.map(c=>chapterView(c,user,partyId)),prompts};}
+ function timeline(user,partyId=null){if(!profile(user.id))return {onboardingRequired:true,prompts};const p=partyId?partyFor(partyId,user):null,chapters=ensure(user,partyId),members=p?people(p.id):[user],scores=weights(members.map(m=>m.id),partyId),memories=p?all('SELECT * FROM party_memories WHERE party_id=? ORDER BY number DESC',p.id).map(memoryView):[];return {onboardingRequired:false,learning:Boolean(profile(user.id)?.learn),party:p?{id:p.id,name:p.name,code:p.code,owner:p.owner,members:members.map(display)}:null,style:playStyle(scores),chapter:chapterView(chapters.at(-1),user,partyId),chapters:chapters.map(c=>chapterView(c,user,partyId)),memories,prompts};}
  function finishRun(row){const assignment=get('SELECT cr.*,c.party_id FROM chapter_runs cr JOIN chapters c ON c.id=cr.chapter_id WHERE cr.run_id=?',row.id);if(!assignment)return;run('UPDATE chapter_runs SET complete=1 WHERE run_id=?',row.id);const chapter=get('SELECT * FROM chapters WHERE id=?',assignment.chapter_id);if(chapter)syncChapter(chapter);}
  function chapterFor(id,user){const chapter=get('SELECT * FROM chapters WHERE id=?',id);if(!chapter)fail(404,'This chapter is unavailable.');if(chapter.party_id)partyFor(chapter.party_id,user);else if(chapter.user_id!==user.id)fail(404,'This chapter is private.');return chapter;}
  function handle({path,method,body,user}){
@@ -52,10 +99,13 @@ export function createJourneys({db,now,fail,text,makeRun,viewRun,readState,requi
   if(method==='GET'&&path==='/api/parties'){const rows=all('SELECT p.* FROM parties p JOIN party_members m ON p.id=m.party_id WHERE m.user_id=? AND m.active=1 AND p.archived=0 ORDER BY p.created DESC',user.id);return {data:{parties:rows.map(p=>{const current=scopeChapters(null,p.id).at(-1);return {id:p.id,name:p.name,members:people(p.id).length,chapter:current?.number||1,style:playStyle(weights(people(p.id).map(m=>m.id),p.id))};})}};}
   if(method==='POST'&&path==='/api/parties'){if(!profile(user.id))fail(409,'Tell us a little about your play style first.');if(get('SELECT count(*) AS count FROM party_members WHERE user_id=? AND active=1',user.id).count>=12)fail(400,'You can belong to up to 12 parties.');const id=randomUUID(),name=text(body.name,50),code=randomBytes(6).toString('hex').toUpperCase();run('INSERT INTO parties(id,name,code,owner,created) VALUES(?,?,?,?,?)',id,name,code,user.id,now());run('INSERT INTO party_members VALUES(?,?,1,?)',id,user.id,now());return {status:201,data:timeline(user,id)};}
   if(method==='POST'&&path==='/api/parties/join'){if(!profile(user.id))fail(409,'Tell us a little about your play style first.');const p=get('SELECT * FROM parties WHERE code=? AND archived=0',text(body.code,12).toUpperCase());if(!p)fail(404,'Check your private party code and try again.');const membership=get('SELECT active FROM party_members WHERE party_id=? AND user_id=?',p.id,user.id);if(membership?.active===-1)fail(403,'You were removed from this party. Ask its creator about joining another party.');if(!membership?.active){if(people(p.id).length>=12)fail(409,'This party is full (12 people).');if(get('SELECT count(*) AS count FROM party_members WHERE user_id=? AND active=1',user.id).count>=12)fail(400,'You can belong to up to 12 parties.');run('INSERT INTO party_members VALUES(?,?,1,?) ON CONFLICT(party_id,user_id) DO UPDATE SET active=1,joined=excluded.joined',p.id,user.id,now());}return {data:timeline(user,p.id)};}
+  if(method==='GET'&&path==='/api/party-memories')return {data:{memories:memoriesForUser(user.id)}};
+  const memMatch=path.match(/^\/api\/parties\/([\w-]+)\/memories\/([\w-]+)$/);
+  if(memMatch&&method==='GET'){partyFor(memMatch[1],user);const m=get('SELECT * FROM party_memories WHERE id=? AND party_id=?',memMatch[2],memMatch[1]);if(!m)fail(404,'This group memory could not be found.');return {data:{memory:memoryView(m)}};}
   const partyMatch=path.match(/^\/api\/parties\/([\w-]+)(?:\/(leave|remove|rotate))?$/);
   if(partyMatch){const [,id,action]=partyMatch,p=partyFor(id,user);if(method==='GET'&&!action)return {data:timeline(user,id)};if(method==='POST'&&action){if(action==='rotate'){if(p.owner!==user.id)fail(403,'Only the party creator can replace the invitation code.');run('UPDATE parties SET code=? WHERE id=?',randomBytes(6).toString('hex').toUpperCase(),id);}else{const target=action==='leave'?user.id:text(body.userId,36);if(action==='remove'&&(p.owner!==user.id||target===user.id))fail(403,'Only the party creator can remove a member.');run('UPDATE party_members SET active=? WHERE party_id=? AND user_id=?',action==='remove'?-1:0,id,target);const remaining=people(id);if(!remaining.length)run('UPDATE parties SET archived=1 WHERE id=?',id);else if(target===p.owner)run('UPDATE parties SET owner=? WHERE id=?',remaining[0].id,id);const current=scopeChapters(null,id).at(-1);if(current)syncChapter(current);if(action==='leave')return {data:{ok:true}};}return {data:timeline(user,id)};}}
   const match=path.match(/^\/api\/chapters\/([\w-]+)\/(start|pass)$/);
   if(method==='POST'&&match){if(!profile(user.id))fail(409,'Complete your introduction first.');const [,id,action]=match,c=chapterFor(id,user),mine=get('SELECT * FROM chapter_runs WHERE chapter_id=? AND user_id=?',id,user.id);if(mine?.complete)fail(409,'Your part of this chapter is already complete.');if(c.status!=='open')fail(409,'This story has moved on to the next chapter.');if(action==='pass'){run('INSERT INTO chapter_runs VALUES(?,?,NULL,1,1) ON CONFLICT(chapter_id,user_id) DO UPDATE SET complete=1,passed=1',id,user.id);syncChapter(c);return {data:{ok:true}};}if(mine?.run_id){const row=get('SELECT * FROM runs WHERE id=?',mine.run_id);return {data:{run:viewRun(row,user)}};}const q=findQuest(c.quest_id),runId=makeRun(user,q,{index:0,history:[],interests:JSON.parse(user.preferences||'[]'),mode:c.party_id?'party':'solo',partyId:c.party_id,chapterNumber:c.number,unlockAt:q.id==='capsule'?now()+7*86400000:0});run('INSERT INTO chapter_runs VALUES(?,?,?,0,0) ON CONFLICT(chapter_id,user_id) DO UPDATE SET run_id=excluded.run_id,complete=0,passed=0',id,user.id,runId);return {status:201,data:{run:viewRun(get('SELECT * FROM runs WHERE id=?',runId),user)}};}
  }
- return {handle,profile,finishRun,timeline};
+ return {handle,profile,finishRun,timeline,memoriesForUser};
 }
