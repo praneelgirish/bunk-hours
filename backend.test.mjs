@@ -96,3 +96,100 @@ test('Group memory reveal creates one deduplicated memory when all party members
   assert.equal(shared.memories.length,1,'revisiting party must not duplicate memory');
  }finally{app.close();}
 });
+
+test('Yearbook, What If?, Collectibles, Open Later Capsules, and Activity Feed work together securely',async()=>{
+ let clock=Date.now();
+ const app=createBackend({now:()=>clock});
+ try{
+  const a=client(app),b=client(app),outsider=client(app);
+  await a('/api/signup','POST',{...account('Alice'),username:'yb_alice',ageBand:'18+'});
+  await b('/api/signup','POST',{...account('Bob'),username:'yb_bob',ageBand:'18+'});
+  await outsider('/api/signup','POST',{...account('Eve'),username:'yb_eve',ageBand:'18+'});
+  const intro={answers:{break:'crew',role:'spark',souvenir:'laugh'},ageBand:'18+',stage:'college',learn:true};
+  await a('/api/onboarding','POST',intro);await b('/api/onboarding','POST',intro);
+  const party=(await a('/api/parties','POST',{name:'Five Feature Crew'})).data.party;
+  await b('/api/parties/join','POST',{code:party.code});
+
+  // Complete Chapter 1 (adventure) and Chapter 2 (story) with both members
+  for(const chNum of [1,2]){
+   const shared=(await a('/api/parties/'+party.id)).data;
+   assert.equal(shared.chapter.number,chNum);
+   let ra=(await a('/api/chapters/'+shared.chapter.id+'/start','POST',{})).data.run;
+   while(ra.status!=='finished'){ra=(await a('/api/runs/'+ra.id+'/answer','POST',{version:ra.version,answer:ra.step.options?.[0]||'Note'})).data.run;}
+   let rb=(await b('/api/chapters/'+shared.chapter.id+'/start','POST',{})).data.run;
+   while(rb.status!=='finished'){rb=(await b('/api/runs/'+rb.id+'/answer','POST',{version:rb.version,answer:rb.step.options?.[0]||'Note'})).data.run;}
+  }
+
+  // Complete Chapter 3 (memory) to test What If? unsupported message
+  const ch3=(await a('/api/parties/'+party.id)).data.chapter;
+  let r3a=(await a('/api/chapters/'+ch3.id+'/start','POST',{})).data.run;
+  r3a=(await a('/api/runs/'+r3a.id+'/answer','POST',{version:r3a.version,answer:'Private memory note A'})).data.run;
+  let r3b=(await b('/api/chapters/'+ch3.id+'/start','POST',{})).data.run;
+  r3b=(await b('/api/runs/'+r3b.id+'/answer','POST',{version:r3b.version,answer:'Private memory note B'})).data.run;
+
+  const after=(await a('/api/parties/'+party.id)).data;
+  const ch2=after.chapters.find(c=>c.number===2);
+  const ch3Done=after.chapters.find(c=>c.number===3);
+
+  // 1. Yearbook
+  const yb=(await a(`/api/parties/${party.id}/yearbook`)).data;
+  assert.equal(yb.items.length,3);
+  assert.equal((await a(`/api/parties/${party.id}/yearbook?category=story`)).data.items.length,1);
+  assert.equal((await a(`/api/parties/${party.id}/yearbook?member=yb_alice`)).data.items.length,3);
+  assert.equal((await outsider(`/api/parties/${party.id}/yearbook`)).status,404);
+
+  // 2. What If?
+  const wi=(await a(`/api/parties/${party.id}/chapters/${ch2.id}/what-if`)).data;
+  assert.equal(wi.supported,true);
+  assert.ok(wi.branches.length>=2);
+  const alt=wi.branches.find(x=>!x.isOriginal)||wi.branches[1];
+  const exp=await a(`/api/parties/${party.id}/chapters/${ch2.id}/what-if`,'POST',{key:alt.key});
+  assert.equal(exp.status,201);
+  assert.equal(exp.data.explorations.length,1);
+  assert.equal((await a(`/api/parties/${party.id}/yearbook`)).data.items.length,3,'What If must not add to Yearbook');
+  const wiMem=(await a(`/api/parties/${party.id}/chapters/${ch3Done.id}/what-if`)).data;
+  assert.equal(wiMem.supported,false);
+
+  // 3. Collectibles
+  const cols=(await a(`/api/parties/${party.id}/collectibles`)).data;
+  const unlockedKeys=cols.collectibles.filter(c=>c.unlocked).map(c=>c.key);
+  assert.ok(unlockedKeys.includes('the_originals'));
+  assert.ok(unlockedKeys.includes('first_adventure'));
+  assert.ok(unlockedKeys.includes('full_house'));
+  assert.ok(unlockedKeys.includes('adventure_seekers'));
+  assert.ok(unlockedKeys.includes('memory_keepers'));
+  assert.ok(!unlockedKeys.includes('time_travellers'));
+  assert.equal((await outsider(`/api/parties/${party.id}/collectibles`)).status,404);
+
+  // 4. Open Later (Group Time Capsule)
+  const unlockAt=new Date(clock+3600000).toISOString();
+  const capCreate=await a(`/api/parties/${party.id}/capsules`,'POST',{title:'Semester Finale',description:'Open after finals',unlockAt,message:'Alice secret note'});
+  assert.equal(capCreate.status,201);
+  const capId=capCreate.data.capsule.id;
+  await b(`/api/parties/${party.id}/capsules/${capId}/contribute`,'POST',{message:'Bob secret note'});
+  const lockedList=(await a(`/api/parties/${party.id}/capsules`)).data;
+  assert.equal(lockedList.capsules[0].unlocked,false);
+  assert.equal(lockedList.capsules[0].contributors[0].body,null,'locked capsule must hide contribution bodies');
+  assert.equal((await a(`/api/parties/${party.id}/capsules/${capId}/open`,'POST',{})).status,403);
+  assert.equal((await outsider(`/api/parties/${party.id}/capsules`)).status,404);
+
+  // Advance clock past unlockAt and open capsule
+  clock+=3600001;
+  const opened=await b(`/api/parties/${party.id}/capsules/${capId}/open`,'POST',{});
+  assert.equal(opened.status,200);
+  assert.equal(opened.data.capsule.opened,true);
+  assert.ok(opened.data.capsule.contributors.some(c=>c.body==='Alice secret note'));
+  assert.ok(opened.data.capsule.contributors.some(c=>c.body==='Bob secret note'));
+  assert.equal((await a(`/api/parties/${party.id}/yearbook`)).data.items.length,4,'opened capsule appears in Yearbook');
+  const colsAfter=(await a(`/api/parties/${party.id}/collectibles`)).data;
+  assert.ok(colsAfter.collectibles.find(c=>c.key==='time_travellers').unlocked);
+
+  // 5. Activity Feed
+  const feed=(await a(`/api/parties/${party.id}/activity?limit=5`)).data;
+  assert.equal(feed.activities.length,5);
+  assert.equal(feed.hasMore,true);
+  const nextPage=(await a(`/api/parties/${party.id}/activity?limit=5&offset=5`)).data;
+  assert.ok(nextPage.activities.length>=1);
+  assert.equal((await outsider(`/api/parties/${party.id}/activity`)).status,404);
+ }finally{app.close();}
+});
